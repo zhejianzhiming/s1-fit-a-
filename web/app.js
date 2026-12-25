@@ -25,6 +25,22 @@ const EASTMONEY_URL = 'https://push2his.eastmoney.com/api/qt/stock/kline/get';
 const SINA_URL = 'https://stock.finance.sina.com.cn/usstock/api/jsonp.php';
 const MARKET_CACHE_PREFIX = 's1demo:eastmoney-market:';
 
+// 中国A股市场识别
+function getChinaAshareMarket(symbol) {
+  if (!/^\d{6}$/.test(symbol)) return null;
+
+  // 上海A股
+  if (/^(60|68)/.test(symbol)) return '1';
+
+  // 深圳A股
+  if (/^(00|30)/.test(symbol)) return '0';
+
+  return null;
+}
+const EASTMONEY_URL = 'https://push2his.eastmoney.com/api/qt/stock/kline/get';
+const SINA_URL = 'https://stock.finance.sina.com.cn/usstock/api/jsonp.php';
+const MARKET_CACHE_PREFIX = 's1demo:eastmoney-market:';
+
 function setStatus(message, error = false) {
   statusNode.textContent = message;
   statusNode.classList.toggle('error', error);
@@ -204,34 +220,63 @@ function mergeEmbeddedTurnover(result, embeddedPayload) {
 }
 
 async function loadLatestSymbol(symbol) {
+  const chinaMarket = getChinaAshareMarket(symbol);
+
   let cachedMarket = null;
+
   try {
-    cachedMarket = localStorage.getItem(`${MARKET_CACHE_PREFIX}${symbol}`);
+    cachedMarket = localStorage.getItem(
+      `${MARKET_CACHE_PREFIX}${symbol}`
+    );
   } catch (_error) {
-    // Private browsing can disable persistent storage; market probing still works.
+    // Private browsing
   }
-  const markets = [cachedMarket, ...EASTMONEY_MARKETS]
-    .filter((value, index, values) => value && values.indexOf(value) === index);
+
+  const markets = chinaMarket
+    ? [chinaMarket]
+    : [cachedMarket, ...EASTMONEY_MARKETS]
+        .filter((value, index, values) =>
+          value && values.indexOf(value) === index
+        );
+
   let lastError = null;
+
   for (const market of markets) {
     try {
       const result = await fetchEastmoneyMarket(symbol, market);
+
       if (!result) continue;
+
       try {
-        localStorage.setItem(`${MARKET_CACHE_PREFIX}${symbol}`, market);
+        localStorage.setItem(
+          `${MARKET_CACHE_PREFIX}${symbol}`,
+          market
+        );
       } catch (_error) {
-        // The in-memory result remains usable when localStorage is unavailable.
+        // Ignore storage errors
       }
+
       return result;
+
     } catch (error) {
       lastError = error;
       break;
     }
   }
+
+  // A股不再错误地尝试新浪美股接口
+  if (chinaMarket) {
+    throw lastError || new Error(
+      `东方财富没有返回A股 ${symbol} 的有效行情数据`
+    );
+  }
+
+  // 原有美股查询逻辑保持不变
   try {
     return await fetchSinaSymbol(symbol);
   } catch (error) {
-    throw lastError || error || new Error(`在线行情没有找到 ${symbol}`);
+    throw lastError || error ||
+      new Error(`在线行情没有找到 ${symbol}`);
   }
 }
 
