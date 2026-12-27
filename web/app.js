@@ -37,9 +37,6 @@ function getChinaAshareMarket(symbol) {
 
   return null;
 }
-const EASTMONEY_URL = 'https://push2his.eastmoney.com/api/qt/stock/kline/get';
-const SINA_URL = 'https://stock.finance.sina.com.cn/usstock/api/jsonp.php';
-const MARKET_CACHE_PREFIX = 's1demo:eastmoney-market:';
 
 function setStatus(message, error = false) {
   statusNode.textContent = message;
